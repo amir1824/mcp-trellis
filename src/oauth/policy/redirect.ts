@@ -11,6 +11,16 @@ export const CHATGPT_CALLBACK = "https://chatgpt.com/connector_platform_oauth_re
 const CHATGPT_CONNECTOR_CALLBACK =
   /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
 
+/**
+ * Meta Muse's hosted callbacks. Taken from connectors that work with Muse, not from a list Meta
+ * publishes. ponytail: a new Muse host needs a new entry here; until then, `extraRedirectUris`.
+ */
+export const MUSE_CALLBACKS = [
+  "https://agent.meta.ai/api/hatch/oauth/callback",
+  "https://muse.ai/api/hatch/oauth/callback",
+  "https://muse.ai/connect/oauth-callback",
+] as const;
+
 export type RedirectAllowlistOptions = {
   /** Extra exact-match redirect URIs. */
   extra?: string[];

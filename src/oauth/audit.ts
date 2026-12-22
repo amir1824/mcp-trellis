@@ -8,7 +8,12 @@ import { DEFAULT_AUDIT_TIMEOUT_MS, runAuditBounded } from "../http/http.js";
 import { clipLine } from "../util/clip.js";
 import { type CimdFailure, formatCimdFailure } from "./cimd/failure.js";
 import { unsealAny } from "./crypto/sealed.js";
-import type { ClientAssertion, OAuthAuditEntry, OAuthRouterOptions } from "./types.js";
+import type {
+  ClientAssertion,
+  OAuthAuditEntry,
+  OAuthErrorInfo,
+  OAuthRouterOptions,
+} from "./types.js";
 
 /**
  * Longest `clientId` / `reason` an audit sink is handed. Both can carry
@@ -84,4 +89,19 @@ export const auditCimdFailure = (
     event: "cimd_resolve_failed",
     clientId: input.clientId,
     reason: `${formatCimdFailure(input.failure)} (${input.endpoint})`,
+  });
+
+/**
+ * Operator-side copy of an `/authorize` refusal that goes back to the client's own callback, where
+ * nothing else on this server shows it.
+ */
+export const auditAuthorizeRejection = (
+  options: OAuthRouterOptions,
+  clientId: string,
+  { code, description }: OAuthErrorInfo,
+): Promise<void> =>
+  safeOAuthAudit(options, {
+    event: "authorize_rejected",
+    clientId,
+    reason: `${code}: ${description}`,
   });

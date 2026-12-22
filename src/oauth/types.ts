@@ -38,7 +38,7 @@ export type ConsentRequest = {
    * The name a CIMD client gave itself, cleaned (no control or bidi characters, at most 64
    * characters). NOT verified: never show it as a trusted identity. Absent for DCR and
    * pre-registered clients, and when the name could pass for Claude, ChatGPT, Codex, OpenAI,
-   * Anthropic or Gemini without both the redirect URI and the document's host being that
+   * Anthropic, Gemini or Muse without both the redirect URI and the document's host being that
    * vendor's. Cleaned, not escaped: HTML-escape it before you put it in markup.
    */
   clientName?: string;
@@ -158,7 +158,7 @@ export type RevokeTokenInput = {
  * handing it to an unauthenticated caller.
  */
 export type OAuthAuditEntry = {
-  /** Machine-stable event name, e.g. "client_auth_failed", "register_rejected", "access_denied". */
+  /** Machine-stable event name, e.g. "client_auth_failed", "authorize_rejected", "access_denied". */
   event: string;
   clientId?: string | undefined;
   reason: string;

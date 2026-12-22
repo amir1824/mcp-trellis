@@ -151,6 +151,21 @@ const auditRefusal = async (
   await safeOAuthAudit(options, { event: "register_rejected", reason });
 };
 
+/** A client may go on to use a callback that was dropped here, and be refused at `/authorize`. */
+const auditDroppedRedirects = async (
+  options: OAuthRouterOptions,
+  accepted: string[],
+  requested: unknown,
+): Promise<void> => {
+  if (!options.ports.audit || !Array.isArray(requested)) return;
+  const dropped = redirectUrisForAudit(requested.filter((uri) => !accepted.includes(uri)));
+  if (dropped.length === 0) return;
+  await safeOAuthAudit(options, {
+    event: "register_redirects_dropped",
+    reason: `registered without: ${dropped.join(" ")}`,
+  });
+};
+
 export const handleRegister = async (
   request: Request,
   options: OAuthRouterOptions,
@@ -159,7 +174,10 @@ export const handleRegister = async (
   if (methodError) return methodError;
 
   const { result, requested } = await validateRegistration(request, options);
-  if (!(result instanceof Response)) return issueRegistration(request, options, result);
+  if (!(result instanceof Response)) {
+    await auditDroppedRedirects(options, result, requested);
+    return issueRegistration(request, options, result);
+  }
 
   await auditRefusal(options, result, requested);
   return result;

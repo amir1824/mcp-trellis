@@ -47,4 +47,5 @@ export {
   parseScope,
   requestedScopes,
   scopeErrorInfo,
+  withoutOfflineAccess,
 } from "./oauth/policy/scope.js";

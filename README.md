@@ -139,7 +139,7 @@ Before you ship:
 - Users always see an OAuth consent screen, even when signed in to your app.
 - A request with an `Origin` header is rejected unless it matches `allowedRequestOrigins`. Native connectors send none.
 - CIMD fetches client metadata over HTTPS, for public clients only. By default the connection is not pinned to the looked-up IP, so DNS rebinding is possible; see `cimdFetch` in the [reference](docs/reference.md) and [security.md](docs/security.md).
-- There is no built-in rate limiting. Put quotas on `/register` and `/token` at your edge or reverse proxy, and on `/authorize` too when `cimd: true`. With an `audit` sink that stores entries, limit `/mcp` too.
+- There is no built-in rate limiting. Put quotas on `/register` and `/token` at your edge or reverse proxy, and on `/authorize` too when `cimd: true`. With an `audit` sink that stores entries, limit `/mcp` and `/authorize` too.
 - No third-party security audit has been done. The threat model is in [security.md](docs/security.md).
 
 ## Clients and compatibility
@@ -148,6 +148,7 @@ Before you ship:
 |---|---|---|
 | Claude (`claude`) | Dynamic registration, public client, PKCE; CIMD with `cimd: true` | Verified manually by the maintainer (connects and works), 2026-11; no recorded transcript |
 | ChatGPT / Codex (`codex`) | Public client, PKCE; ChatGPT's stable and per-connector callbacks allowed | ChatGPT connector verified manually by the maintainer (connects and works), 2026-11; no recorded transcript. Codex CLI not tested |
+| Meta Muse (`muse`) | Dynamic registration, public client, PKCE; Muse's three hosted callbacks allowed | Pending. The callbacks come from connectors reported to work with Muse, not from a list Meta publishes |
 | Gemini Enterprise (`gemini`) | Pre-registered client; secret basic/post; requires `clientStore` | Pending; does not imply every Gemini product |
 
 The OAuth flows above run in automated tests and in the local demo. The Claude and ChatGPT results are manual checks, not CI runs. See [client configuration](docs/guide.md#clients) and [troubleshooting](docs/troubleshooting.md).

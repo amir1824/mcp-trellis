@@ -295,6 +295,10 @@ A server with `uiResources` declares `extensions["io.modelcontextprotocol/ui"]: 
 
 On the OAuth side a `/register` POST refused for its body is the event `register_rejected` (a body the Node adapter itself refuses as too large is not). Its `reason` holds the error description and the string entries among the first 10 requested redirect URIs, without userinfo, query or fragment. A URI in plain ASCII with none of `?`, `#` or `@` is not rewritten apart from spaces. Any other is listed as the URL parser writes it, which can differ from what was sent: in an `http` or `https` URI a default port and an empty query disappear, fullwidth letters in the host become plain ones and other non-ASCII letters there show as punycode; a custom scheme's host is percent-encoded. A refused URI can therefore read exactly like an allowed one. One that cannot be split safely, or holds a character refused as hidden ([security.md](security.md)), is `[unreadable URI]`. A space is shown as `%20`. Each URI is cut at 200 characters and the whole `reason` at 512 (ending `…`); `consoleAudit` cuts it again at 200, without a mark.
 
+A registration that is accepted without some of its redirect URIs is the event `register_redirects_dropped`, with the dropped ones in `reason`, written the same way.
+
+An `/authorize` refusal that is sent back to the client's callback (response type, PKCE, `resource`, scope) is the event `authorize_rejected`, with the `client_id` and, in `reason`, the error code and description the client was given. An unsupported scope is named as the caller wrote it, cut at 200 characters, with line breaks and control characters removed. Refusals answered directly (unknown `client_id`, `redirect_uri` not allowed, oversized `state`) are not this event.
+
 ## `createOAuthRouter` options
 
 | Option | Default | Description |
@@ -304,7 +308,7 @@ On the OAuth side a `/register` POST refused for its body is the event `register
 | `resourcePath` | `"/mcp"` | MCP path in the resource metadata. A trailing slash is stripped. Throws if it starts with `/.well-known` or equals `oauthPath` |
 | `oauthPath` | `"/mcp/oauth"` | Prefix for authorize, token, register and revoke |
 | `realm` | none | Realm string |
-| `scopes` | `["mcp"]` | Advertised in metadata; the ceiling `/authorize` validates against |
+| `scopes` | `["mcp"]` | Advertised in metadata; the ceiling `/authorize` validates against. An unadvertised `offline_access` beside another scope is dropped, not refused |
 | `defaultScopes` | full `scopes` | Scopes granted when a client sends no `scope`. Required once `scopes` has more than one entry. Must be a subset of `scopes` |
 | `tokenEndpointAuthMethods` | `["none"]` | Advertised client auth methods |
 | `allowUnregisteredClients` | `true` | `false` requires `clientStore`, unmounts DCR and rejects unknown `client_id`s (`unauthorized_client` at authorize, `invalid_client` at token and revoke) |
@@ -407,7 +411,7 @@ Building blocks for hosts that assemble their own transport or OAuth flow. Less 
 - `verifyPkceS256`, `sha256Base64Url`, `randomBase64Url`
 - `readClientAuth`, `firstClientAuthError`
 - `firstResourceError`, `resourceErrorInfo`, `normalizeConfiguredPath`
-- `parseScope`, `formatScope`, `requestedScopes`, `firstScopeError`, `scopeErrorInfo`
+- `parseScope`, `formatScope`, `requestedScopes`, `firstScopeError`, `scopeErrorInfo`, `withoutOfflineAccess`
 - `advertisedScopes`, `defaultScopes`, `registeredClientsRequired`, `unregisteredClientsAllowed`: the effective option values
 - `buildErrorRedirectUrl`: the RFC 6749 §4.1.2.1 error-redirect builder `/authorize` uses
 - Types: `AuthCodeRecord`, `CodeStore`, `ClientAuth`

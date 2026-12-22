@@ -149,6 +149,22 @@ describe("auditing a refused registration", () => {
     assert.deepEqual(audits, [{ event: "register_rejected", reason: "no allowed redirect_uris" }]);
   });
 
+  it("names the callbacks left out of a registration it accepts", async () => {
+    const { status, audits } = await register(
+      JSON.stringify({
+        redirect_uris: ["http://127.0.0.1:4321/cb", 7, "https://new.test/cb?token=s3cret"],
+      }),
+    );
+
+    assert.equal(status, 201);
+    assert.deepEqual(audits, [
+      {
+        event: "register_redirects_dropped",
+        reason: "registered without: https://new.test/cb",
+      },
+    ]);
+  });
+
   it("records nothing for a registration it accepts", async () => {
     const { status, audits } = await register(
       JSON.stringify({ redirect_uris: ["http://127.0.0.1:4321/cb"] }),

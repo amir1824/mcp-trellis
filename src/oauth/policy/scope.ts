@@ -1,5 +1,6 @@
 /** OAuth scope handling — space-delimited sets (RFC 6749 §3.3). */
 
+import { clipText } from "../../util/clip.js";
 import { oauthError } from "../config.js";
 import { HTTP_STATUS, OAUTH_ERRORS } from "../constants.js";
 import type { OAuthErrorInfo } from "../types.js";
@@ -23,6 +24,23 @@ export const requestedScopes = (raw: string, fallback: string[]): string[] => {
   return [...new Set(parsed)];
 };
 
+/** OpenID Connect's request for a refresh token; whether one is issued is the host's choice. */
+const OFFLINE_ACCESS = "offline_access";
+
+/**
+ * The request without `offline_access`, which some connectors add on their own (Meta Muse) and which
+ * names no permission here. Kept when the server advertises it, and when nothing else was asked for,
+ * so that such a request is refused rather than granted as an empty scope.
+ */
+export const withoutOfflineAccess = (requested: string[], advertised: string[]): string[] => {
+  if (advertised.includes(OFFLINE_ACCESS)) return requested;
+  const rest = requested.filter((scope) => scope !== OFFLINE_ACCESS);
+  return rest.length > 0 ? rest : requested;
+};
+
+/** The refused scope is echoed into a `Location` header, so its length is capped like `state`'s. */
+const MAX_ECHOED_SCOPE_LENGTH = 200;
+
 /**
  * Any scope outside the advertised set → invalid_scope. Info-only variant
  * — see `resource.ts`'s `resourceErrorInfo` for why this isn't a
@@ -35,7 +53,10 @@ export const scopeErrorInfo = (
   const unknown = requested.find((scope) => !advertised.includes(scope));
   return unknown === undefined
     ? null
-    : { code: OAUTH_ERRORS.invalidScope, description: `unsupported scope: ${unknown}` };
+    : {
+        code: OAUTH_ERRORS.invalidScope,
+        description: `unsupported scope: ${clipText(unknown, MAX_ECHOED_SCOPE_LENGTH, "…")}`,
+      };
 };
 
 /** Any scope outside the advertised set → invalid_scope. */

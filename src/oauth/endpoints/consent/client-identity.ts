@@ -52,6 +52,12 @@ const VENDORS: Record<string, Vendor> = {
   gemini: GEMINI,
 };
 
+/**
+ * Meta Muse, on a skeleton (where `i` reads as `l`). Not a token: "Museum" and "Amuse" are honest
+ * names. Never shown, because Muse registers dynamically and serves no document of its own.
+ */
+const CLAIMS_MUSE = /^muse(?:al)?$|meta.*muse|muse.*meta/;
+
 const LEET_LETTERS: Record<string, string> = { "0": "o", "1": "l", "3": "e", "4": "a", "5": "s" };
 
 /** Accents, case, punctuation, spacing and common digit-for-letter swaps do not change the name. */
@@ -107,6 +113,7 @@ const claimsUnownedVendor = (
   documentHost: string | undefined,
 ): boolean => {
   const folded = skeleton(name);
+  if (CLAIMS_MUSE.test(folded)) return true;
   return VENDOR_TOKENS.some(
     ({ token, vendor }) =>
       folded.includes(token) &&

@@ -1,5 +1,5 @@
 name: Client compatibility
-description: Report a live AI-client connection (Claude, ChatGPT, Gemini, …).
+description: Report a live AI-client connection (Claude, ChatGPT, Gemini, Muse, …).
 labels: [compatibility]
 body:
   - type: markdown
@@ -17,6 +17,7 @@ body:
         - ChatGPT
         - Codex
         - Gemini Enterprise
+        - Meta Muse
         - Other
     validations:
       required: true
