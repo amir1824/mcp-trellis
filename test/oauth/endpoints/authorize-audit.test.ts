@@ -75,12 +75,19 @@ describe("auditing a refusal sent back to the client's callback", () => {
     );
   });
 
-  it("clips a long scope and keeps its line breaks out of the entry", async () => {
-    const { audits } = await authorizeAudited({ scope: `x\nforged=${"a".repeat(3000)}` });
+  it("keeps the line breaks of a scope out of the entry", async () => {
+    const { audits } = await authorizeAudited({ scope: "x\nforged=1" });
 
-    const reason = audits[0]?.reason ?? "";
-    assert.equal(reason.length, 513);
-    assert.ok(reason.startsWith("invalid_scope: unsupported scope: x forged=aaa"));
+    assert.deepEqual(audits, rejected("invalid_scope: unsupported scope: x forged=1"));
+  });
+
+  it("cuts a long scope in the entry and in the redirect", async () => {
+    const { response, audits } = await authorizeAudited({ scope: "a".repeat(8000) });
+
+    const cut = `unsupported scope: ${"a".repeat(200)}…`;
+    const location = expectOAuthRedirectError(response, "invalid_scope");
+    assert.equal(location.searchParams.get("error_description"), cut);
+    assert.deepEqual(audits, rejected(`invalid_scope: ${cut}`));
   });
 
   it("records nothing for a request it accepts", async () => {

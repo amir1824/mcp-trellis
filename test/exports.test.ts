@@ -73,6 +73,9 @@ const NODE = [
   "toWebRequest",
 ];
 
+/** Newer than the deprecated aliases, so it never had one. */
+const ADVANCED_ONLY = ["withoutOfflineAccess"];
+
 const names = (module: object): string[] => Object.keys(module).sort();
 const sorted = (list: string[]): string[] => [...list].sort();
 
@@ -91,10 +94,10 @@ describe("public exports", () => {
     assert.deepEqual(names(await import("../src/adapters/node.js")), sorted(NODE));
   });
 
-  it("mcp-trellis/advanced holds exactly the deprecated symbols", () => {
+  it("mcp-trellis/advanced = deprecated symbols + those that never had an alias", () => {
     assert.deepEqual(
       names(advanced),
-      sorted([...names(deprecatedRoot), ...names(deprecatedOAuth)]),
+      sorted([...ADVANCED_ONLY, ...names(deprecatedRoot), ...names(deprecatedOAuth)]),
     );
   });
 

@@ -1,5 +1,6 @@
 /** OAuth scope handling — space-delimited sets (RFC 6749 §3.3). */
 
+import { clipText } from "../../util/clip.js";
 import { oauthError } from "../config.js";
 import { HTTP_STATUS, OAUTH_ERRORS } from "../constants.js";
 import type { OAuthErrorInfo } from "../types.js";
@@ -37,6 +38,9 @@ export const withoutOfflineAccess = (requested: string[], advertised: string[]):
   return rest.length > 0 ? rest : requested;
 };
 
+/** The refused scope is echoed into a `Location` header, so its length is capped like `state`'s. */
+const MAX_ECHOED_SCOPE_LENGTH = 200;
+
 /**
  * Any scope outside the advertised set → invalid_scope. Info-only variant
  * — see `resource.ts`'s `resourceErrorInfo` for why this isn't a
@@ -49,7 +53,10 @@ export const scopeErrorInfo = (
   const unknown = requested.find((scope) => !advertised.includes(scope));
   return unknown === undefined
     ? null
-    : { code: OAUTH_ERRORS.invalidScope, description: `unsupported scope: ${unknown}` };
+    : {
+        code: OAUTH_ERRORS.invalidScope,
+        description: `unsupported scope: ${clipText(unknown, MAX_ECHOED_SCOPE_LENGTH, "…")}`,
+      };
 };
 
 /** Any scope outside the advertised set → invalid_scope. */

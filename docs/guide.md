@@ -297,7 +297,7 @@ redirect URI ("An app on this device (port 9111)" for a loopback redirect); a cl
 `client_id` instead. A CIMD
 client's own `client_name` appears on a second line, "name not verified", after
 control, bidi and zero-width characters are stripped and the length is capped at 64.
-It is hidden when it could pass for Claude, ChatGPT, Codex, OpenAI, Anthropic or Gemini,
+It is hidden when it could pass for Claude, ChatGPT, Codex, OpenAI, Anthropic, Gemini or Meta Muse,
 unless the redirect URI is that vendor's and the document is served from exactly that
 vendor's host (a subdomain does not count). Accents,
 spacing, punctuation, digit-for-letter swaps (`Cl4ude`) and common look-alikes (`I` for `l`, `rn` for `m`) are ignored, and a name that mixes

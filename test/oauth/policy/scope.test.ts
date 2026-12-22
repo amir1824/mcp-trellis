@@ -123,7 +123,8 @@ describe("offline_access at the HTTP level", () => {
         }).toString(),
       }),
     );
-    return { status: response?.status, scopes };
+    const body = (await response?.json()) as { scope?: string };
+    return { status: response?.status, scopes, granted: body.scope };
   };
 
   it("is left out of the grant at /authorize", async () => {
@@ -149,12 +150,28 @@ describe("offline_access at the HTTP level", () => {
     assert.equal(mintCalls[0]?.scope, "mcp offline_access");
   });
 
-  it("is left out of a refresh request", async () => {
-    assert.deepEqual(await refreshWith("mcp offline_access"), { status: 200, scopes: ["mcp"] });
+  it("is left out of a refresh request, and the client is told what it got", async () => {
+    assert.deepEqual(await refreshWith("mcp offline_access"), {
+      status: 200,
+      scopes: ["mcp"],
+      granted: "mcp",
+    });
+  });
+
+  it("leaves the response to the port when nothing was left out of a refresh", async () => {
+    assert.deepEqual(await refreshWith("mcp"), {
+      status: 200,
+      scopes: ["mcp"],
+      granted: undefined,
+    });
   });
 
   it("is refused alone on a refresh request", async () => {
-    assert.deepEqual(await refreshWith("offline_access"), { status: 400, scopes: [] });
+    assert.deepEqual(await refreshWith("offline_access"), {
+      status: 400,
+      scopes: [],
+      granted: undefined,
+    });
   });
 });
 

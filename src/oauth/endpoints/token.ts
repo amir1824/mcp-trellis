@@ -54,7 +54,7 @@ const refusalAsInvalidGrant = async (
   }
 };
 
-type ReducedScope = { scope: string | undefined } | { error: Response };
+type ReducedScope = { scope: string | undefined; narrowed?: string } | { error: Response };
 
 // RFC 6749 §6: client MAY request a reduced scope; omit → host keeps original.
 const refreshScope = (
@@ -62,8 +62,8 @@ const refreshScope = (
   options: ResolvedOAuthRouterOptions,
 ): ReducedScope => {
   if (body.scope === undefined || body.scope === "") return { scope: undefined };
-  const advertised = advertisedScopes(options);
-  const requested = withoutOfflineAccess(requestedScopes(body.scope, []), advertised);
+  const asked = requestedScopes(body.scope, []);
+  const requested = withoutOfflineAccess(asked, advertisedScopes(options));
   // `scope=" "` parses to nothing: an omitted scope keeps the original grant,
   // so a whitespace-only one must not reach the port as `""` for it to guess.
   if (requested.length === 0) {
@@ -75,8 +75,10 @@ const refreshScope = (
       ),
     };
   }
-  const scopeError = firstScopeError(requested, advertised);
-  return scopeError ? { error: scopeError } : { scope: formatScope(requested) };
+  const scopeError = firstScopeError(requested, advertisedScopes(options));
+  if (scopeError) return { error: scopeError };
+  const scope = formatScope(requested);
+  return requested.length < asked.length ? { scope, narrowed: scope } : { scope };
 };
 
 const handleRefresh: GrantHandler = async ({ body, options, expectedResource, clientId }) => {
@@ -112,8 +114,8 @@ const handleRefresh: GrantHandler = async ({ body, options, expectedResource, cl
     });
     if (!minted)
       return oauthError(OAUTH_ERRORS.invalidGrant, HTTP_STATUS.badRequest, "invalid refresh_token");
-    // Scope in the response must come from the port — not the client's request.
-    return tokenResponse(minted);
+    // Scope comes from the port, unless this server narrowed the request itself (RFC 6749 §5.1).
+    return tokenResponse(minted, reduced.narrowed);
   });
 };
 
