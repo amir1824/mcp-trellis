@@ -23,6 +23,20 @@ export const requestedScopes = (raw: string, fallback: string[]): string[] => {
   return [...new Set(parsed)];
 };
 
+/** OpenID Connect's request for a refresh token; whether one is issued is the host's choice. */
+const OFFLINE_ACCESS = "offline_access";
+
+/**
+ * The request without `offline_access`, which some connectors add on their own (Meta Muse) and which
+ * names no permission here. Kept when the server advertises it, and when nothing else was asked for,
+ * so that such a request is refused rather than granted as an empty scope.
+ */
+export const withoutOfflineAccess = (requested: string[], advertised: string[]): string[] => {
+  if (advertised.includes(OFFLINE_ACCESS)) return requested;
+  const rest = requested.filter((scope) => scope !== OFFLINE_ACCESS);
+  return rest.length > 0 ? rest : requested;
+};
+
 /**
  * Any scope outside the advertised set → invalid_scope. Info-only variant
  * — see `resource.ts`'s `resourceErrorInfo` for why this isn't a

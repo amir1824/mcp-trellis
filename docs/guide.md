@@ -34,6 +34,7 @@ token-endpoint auth methods), not an allowlist: see
 | `claude` | Dynamic (DCR), public + PKCE | `none` | Claude Custom Connectors callback is allowlisted for you |
 | `gemini` | **Pre-registered**, confidential | `client_secret_basic`, `client_secret_post` | Gemini Enterprise is registered with your org's IdP — supply `auth.clientStore` |
 | `codex` | OAuth 2.1 per MCP auth spec, public + PKCE | `none` | ChatGPT / Codex share one connector contract |
+| `muse` | Dynamic (DCR), public + PKCE | `none` | Meta Muse custom connectors. Three hosted callbacks are allowlisted: one on `agent.meta.ai`, two on `muse.ai`. Not yet verified against a live Muse account |
 
 ```ts
 createMcpApp({
@@ -53,16 +54,16 @@ Naming a pre-registered client without a `clientStore` throws at construction
 rather than failing at the first token exchange. Secret storage and comparison
 stay in your `clientStore` — the library never sees or persists credentials.
 
-Naming only pre-registered clients (`clients: ["gemini"]`, no `claude` /
-`codex`) sets `allowUnregisteredClients: false`: `/register` is unmounted
+Naming only pre-registered clients (`clients: ["gemini"]`, no `claude`,
+`codex` or `muse`) sets `allowUnregisteredClients: false`: `/register` is unmounted
 and dropped from AS metadata, unknown ids are rejected with
 `unauthorized_client` at `authorize` and `invalid_client` at `token` and
-`revoke`. Naming `claude` or `codex` alongside `gemini` reopens dynamic
-registration.
+`revoke`. Naming `claude`, `codex` or `muse` alongside `gemini` reopens
+dynamic registration.
 
 ### Locking down who can register
 
-With `claude` or `codex` in `clients`, `/register` accepts any client whose
+With `claude`, `codex` or `muse` in `clients`, `/register` accepts any client whose
 `redirect_uris` pass the redirect policy, and loopback redirects
 (`http://127.0.0.1` and `http://[::1]`, any port) are allowed by default. The user
 still sees the consent screen, but `clients: ["claude"]` does not refuse other
@@ -255,7 +256,7 @@ This is separate from Node Host `allowedOrigins` on `asNodeHandler`.
 | `revokeToken?` | If set, mounts `/revoke` and advertises `revocation_endpoint`. Well-formed authenticated revoke → 200 even if the token is unknown; `invalid_request` 400 and `invalid_client` 401 still apply |
 | `codeStore?` | Shared single-use jti store for multi-instance (`consume(jti, expMs)`); pruning in-memory default otherwise. Also backs consent-ticket single-use — see below |
 | `clientStore?` | Pre-registered clients: `get(clientId)` returns registered redirect URIs and auth method. Two ways to authenticate a confidential client's secret — **prefer `secretHash(clientId)`**: return a stored hash from `hashClientSecret`, and the library compares it with the same constant-time primitive it uses everywhere else; `verifySecret(clientId, presented)` is the fallback when you'd rather compare yourself. Credentials never enter the library either way |
-| `audit?` | Opt-in **OAuth-side metrics hook** — mirrors the MCP-side one above. `/token`/`/revoke` collapse every client-auth failure to one generic `invalid_client` (an enumeration-oracle fix — see [security.md](security.md)), and a rejected `codeSecret` surfaces to the caller only as `server_error`. This is where you get the real reason back (`entry.reason`) without handing it to an unauthenticated caller. A refused `/register` is the event `register_rejected`, with the requested redirect URIs in `reason` ([what it holds](reference.md#createmcphandler-options)). Throwing never fails the request |
+| `audit?` | Opt-in **OAuth-side metrics hook** — mirrors the MCP-side one above. `/token`/`/revoke` collapse every client-auth failure to one generic `invalid_client` (an enumeration-oracle fix — see [security.md](security.md)), and a rejected `codeSecret` surfaces to the caller only as `server_error`. This is where you get the real reason back (`entry.reason`) without handing it to an unauthenticated caller. A refused `/register` is the event `register_rejected`, with the requested redirect URIs in `reason` ([what it holds](reference.md#createmcphandler-options)). An `/authorize` refusal sent back to the client's callback is `authorize_rejected`. Throwing never fails the request |
 
 ```ts
 import { hashClientSecret } from "mcp-trellis/oauth";
@@ -268,7 +269,7 @@ const stored = await hashClientSecret(theSecretYouGenerated, codeSecretValue);
 
 Auth codes carry `userId`, `resource`, and the granted `scope`. Clients **must** send `resource` on authorize and token (MCP MUST). Advertised grants come only from the handlers you configure. AS metadata sets `resource_parameter_supported: true`.
 
-**Scope is negotiated:** `authorize` validates the requested `scope` against `scopes` (default `["mcp"]`) and rejects anything outside it with `invalid_scope`. An omitted `scope` grants `defaultScopes` — which defaults to the full advertised set **only when `scopes` has a single entry**. Once `scopes` names more than one, `createOAuthRouter` throws at construction unless you set `defaultScopes` explicitly: silently granting everything advertised to a client that asked for nothing is exactly the escalation least-privilege scoping exists to prevent. The auth code carries the grant, and `mintAccessToken` receives it — so `ToolDef.scope` and `principal.scopes` sit on a chain that actually reaches the OAuth layer.
+**Scope is negotiated:** `authorize` validates the requested `scope` against `scopes` (default `["mcp"]`) and rejects anything outside it with `invalid_scope`. `offline_access` is the exception: some clients add it on their own to ask for a refresh token, so unless you advertise it, it is left out of the grant when it stands beside another scope (at `/authorize` and on refresh) and refused when it stands alone. An omitted `scope` grants `defaultScopes` — which defaults to the full advertised set **only when `scopes` has a single entry**. Once `scopes` names more than one, `createOAuthRouter` throws at construction unless you set `defaultScopes` explicitly: silently granting everything advertised to a client that asked for nothing is exactly the escalation least-privilege scoping exists to prevent. The auth code carries the grant, and `mintAccessToken` receives it — so `ToolDef.scope` and `principal.scopes` sit on a chain that actually reaches the OAuth layer.
 
 **Client authentication:** unknown `client_id`s are public (PKCE only) unless `allowUnregisteredClients` is `false` — then DCR is unmounted, dropped from metadata, and unrecognized ids are rejected (`unauthorized_client` at authorize, `invalid_client` at token and revoke). `createMcpApp` derives the flag from `clients` via `hasDynamicClient`. Separately, `requireRegisteredClients` (default **true**) keeps DCR mounted but rejects any `client_id` that isn't `clientStore`-resolved or a sealed id this server itself issued via `/register` — see [security.md](security.md). Set `requireRegisteredClients: false` only when you intentionally accept invented public ids.
 

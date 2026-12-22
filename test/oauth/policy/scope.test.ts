@@ -5,6 +5,7 @@ import {
   formatScope,
   parseScope,
   requestedScopes,
+  withoutOfflineAccess,
 } from "../../../src/oauth/policy/scope.js";
 import { expectOAuthRedirectError } from "../../helpers/http.js";
 import { accessToken, VALID_S256_CHALLENGE } from "../../helpers/oauth.js";
@@ -33,6 +34,26 @@ describe("requestedScopes", () => {
 
   it("parses and dedupes an explicit scope string", () => {
     assert.deepEqual(requestedScopes("read read mcp", advertised), ["read", "mcp"]);
+  });
+});
+
+describe("withoutOfflineAccess", () => {
+  it("drops it beside a scope the client also asked for", () => {
+    assert.deepEqual(withoutOfflineAccess(["mcp", "offline_access"], ["mcp"]), ["mcp"]);
+  });
+
+  it("keeps it when nothing else was asked for, so the request is refused", () => {
+    assert.deepEqual(withoutOfflineAccess(["offline_access"], ["mcp"]), ["offline_access"]);
+  });
+
+  it("keeps it when the server advertises it", () => {
+    const requested = ["mcp", "offline_access"];
+
+    assert.deepEqual(withoutOfflineAccess(requested, ["mcp", "offline_access"]), requested);
+  });
+
+  it("leaves any other unknown scope in place", () => {
+    assert.deepEqual(withoutOfflineAccess(["mcp", "admin"], ["mcp"]), ["mcp", "admin"]);
   });
 });
 
@@ -76,6 +97,64 @@ describe("invalid_scope at the HTTP level", () => {
     const location = expectOAuthRedirectError(res, "invalid_scope", "s1");
     assert.equal(location.searchParams.get("error_description"), "unsupported scope: admin");
     assert.deepEqual(mintCalls, []);
+  });
+});
+
+describe("offline_access at the HTTP level", () => {
+  const refreshWith = async (scope: string) => {
+    const scopes: (string | undefined)[] = [];
+    const { ports } = recordingPorts({
+      refreshAccessToken: async (input) => {
+        scopes.push(input.scope);
+        return { accessToken: "refreshed", expiresIn: 3600 };
+      },
+    });
+    const router = createOAuthRouter({ scopes: ["mcp"], ports });
+    const response = await router.tryHandle(
+      new Request(`${ORIGIN}/mcp/oauth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: "r1",
+          client_id: "c1",
+          resource: RESOURCE,
+          scope,
+        }).toString(),
+      }),
+    );
+    return { status: response?.status, scopes };
+  };
+
+  it("is left out of the grant at /authorize", async () => {
+    const { ports, mintCalls } = recordingPorts();
+    const router = createOAuthRouter({ scopes: ["mcp"], ports });
+
+    const granted = await accessToken(router, { scope: "offline_access mcp" });
+
+    assert.equal(granted.scope, "mcp");
+    assert.equal(mintCalls[0]?.scope, "mcp");
+  });
+
+  it("is granted when the server advertises it", async () => {
+    const { ports, mintCalls } = recordingPorts();
+    const router = createOAuthRouter({
+      scopes: ["mcp", "offline_access"],
+      defaultScopes: ["mcp"],
+      ports,
+    });
+
+    await accessToken(router, { scope: "mcp offline_access" });
+
+    assert.equal(mintCalls[0]?.scope, "mcp offline_access");
+  });
+
+  it("is left out of a refresh request", async () => {
+    assert.deepEqual(await refreshWith("mcp offline_access"), { status: 200, scopes: ["mcp"] });
+  });
+
+  it("is refused alone on a refresh request", async () => {
+    assert.deepEqual(await refreshWith("offline_access"), { status: 400, scopes: [] });
   });
 });
 

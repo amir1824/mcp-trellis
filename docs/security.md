@@ -181,5 +181,5 @@ Out of this package. Do not expect parity with full MCP hosts or enterprise auth
 - **No login UI, token store or sessions.** The consent screen at `/authorize` is shipped (built in, overridable through `consent.render`) because it is a security control decided entirely by protocol data the library holds (`client_id`, `scope`, `redirect_uri`, `resource`). Login stays yours: who the user is and how they prove it.
 - **No stdio transport and no batch JSON-RPC arrays.**
 - **No DPoP, PAR or `client_credentials`.** The server supports `authorization_code`, plus optional refresh and revoke.
-- **No rate limiting.** Put quotas on `/register` and `/token` at the edge or reverse proxy. With an `audit` sink that stores entries, limit `/mcp` too.
+- **No rate limiting.** Put quotas on `/register` and `/token` at the edge or reverse proxy. With an `audit` sink that stores entries, limit `/mcp` and `/authorize` too.
 - **No timeout on your ports.** `resolveUser`, `mintAccessToken`, `verifyToken`, `refreshAccessToken` and `codeStore.consume` are awaited without a deadline, and a tool handler receives no `AbortSignal`. Set timeouts on the clients behind them (database, Redis, HTTP). Only the audit sink, the CIMD fetch and `apiTool` calls are time-bounded by the library.

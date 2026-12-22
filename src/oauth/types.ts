@@ -158,7 +158,7 @@ export type RevokeTokenInput = {
  * handing it to an unauthenticated caller.
  */
 export type OAuthAuditEntry = {
-  /** Machine-stable event name, e.g. "client_auth_failed", "register_rejected", "access_denied". */
+  /** Machine-stable event name, e.g. "client_auth_failed", "authorize_rejected", "access_denied". */
   event: string;
   clientId?: string | undefined;
   reason: string;

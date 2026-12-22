@@ -1,5 +1,9 @@
 import { GET_ONLY, requireHttpMethod } from "../../http/http.js";
-import { auditCimdFailure, unsealClientAssertionAudited } from "../audit.js";
+import {
+  auditAuthorizeRejection,
+  auditCimdFailure,
+  unsealClientAssertionAudited,
+} from "../audit.js";
 import { cimdFetchOpts, isCimdClientId, resolveCimdOutcome } from "../cimd/cimd.js";
 import type { CimdDocument } from "../cimd/types.js";
 import {
@@ -15,8 +19,14 @@ import { HTTP_STATUS, OAUTH_ERRORS, UNREGISTERED_CLIENT_MESSAGE } from "../const
 import { issueAuthCode } from "../crypto/codes.js";
 import { redirectAllowed } from "../policy/redirect.js";
 import { canonicalResource, resourceErrorInfo } from "../policy/resource.js";
-import { formatScope, requestedScopes, scopeErrorInfo } from "../policy/scope.js";
+import {
+  formatScope,
+  requestedScopes,
+  scopeErrorInfo,
+  withoutOfflineAccess,
+} from "../policy/scope.js";
 import type {
+  OAuthErrorInfo,
   OAuthRouterOptions,
   OAuthUser,
   RegisteredClient,
@@ -176,20 +186,20 @@ type ValidatedAuthorizeRequest = {
 };
 
 /**
- * Post-trust tier: `redirect_uri` is now trusted, so every remaining error
- * goes back to the client's own callback per RFC 6749 §4.1.2.1 instead of a
- * bare JSON body the connector never parses.
+ * Post-trust tier: `redirect_uri` is now trusted, so the caller sends every
+ * remaining error back to the client's own callback per RFC 6749 §4.1.2.1
+ * instead of a bare JSON body the connector never parses.
  */
-const firstPostTrustError = (
-  { url, callback, expectedResource }: AuthorizeContext,
+const validateAuthorizeRequest = (
+  { url, expectedResource }: AuthorizeContext,
   options: OAuthRouterOptions,
-): ValidatedAuthorizeRequest | Response => {
-  const redirectError = (code: string, description: string): Response =>
-    errorRedirect(callback, code, description);
-
+): ValidatedAuthorizeRequest | OAuthErrorInfo => {
   const responseType = url.searchParams.get("response_type") ?? "";
   if (responseType !== "code") {
-    return redirectError(OAUTH_ERRORS.unsupportedResponseType, "response_type must be code");
+    return {
+      code: OAUTH_ERRORS.unsupportedResponseType,
+      description: "response_type must be code",
+    };
   }
 
   const codeChallenge = url.searchParams.get("code_challenge") ?? "";
@@ -198,24 +208,25 @@ const firstPostTrustError = (
   // a plain-style challenge then fails the shape check below anyway.
   const challengeMethod = url.searchParams.get("code_challenge_method") ?? "S256";
   if (!codeChallenge || challengeMethod !== "S256") {
-    return redirectError(OAUTH_ERRORS.invalidRequest, "PKCE S256 code_challenge required");
+    return {
+      code: OAUTH_ERRORS.invalidRequest,
+      description: "PKCE S256 code_challenge required",
+    };
   }
   if (!S256_CHALLENGE.test(codeChallenge)) {
-    return redirectError(
-      OAUTH_ERRORS.invalidRequest,
-      "code_challenge must be a base64url SHA-256 digest (43 characters)",
-    );
+    return {
+      code: OAUTH_ERRORS.invalidRequest,
+      description: "code_challenge must be a base64url SHA-256 digest (43 characters)",
+    };
   }
 
   const resourceIssue = resourceErrorInfo(url.searchParams.get("resource") ?? "", expectedResource);
-  if (resourceIssue) return redirectError(resourceIssue.code, resourceIssue.description);
+  if (resourceIssue) return resourceIssue;
 
   const advertised = advertisedScopes(options);
-  const granted = requestedScopes(url.searchParams.get("scope") ?? "", defaultScopes(options));
-  const scopeIssue = scopeErrorInfo(granted, advertised);
-  if (scopeIssue) return redirectError(scopeIssue.code, scopeIssue.description);
-
-  return { codeChallenge, granted };
+  const requested = requestedScopes(url.searchParams.get("scope") ?? "", defaultScopes(options));
+  const granted = withoutOfflineAccess(requested, advertised);
+  return scopeErrorInfo(granted, advertised) ?? { codeChallenge, granted };
 };
 
 /** Everything issuing a code or rendering consent needs, once every prior check has passed. */
@@ -290,8 +301,11 @@ export const handleAuthorize = async (
   if (preTrustError) return preTrustError;
 
   const context: AuthorizeContext = { url, callback, expectedResource };
-  const validated = firstPostTrustError(context, options);
-  if (validated instanceof Response) return validated;
+  const validated = validateAuthorizeRequest(context, options);
+  if ("code" in validated) {
+    await auditAuthorizeRejection(options, clientId, validated);
+    return errorRedirect(callback, validated.code, validated.description);
+  }
 
   const user = await options.ports.resolveUser(request);
   if (!user) return redirectToLogin(request, url, options);

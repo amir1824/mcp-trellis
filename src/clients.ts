@@ -7,10 +7,10 @@
  */
 
 import { TOKEN_ENDPOINT_AUTH_METHODS, type TokenEndpointAuthMethod } from "./oauth/constants.js";
-import { CHATGPT_CALLBACK, CLAUDE_CALLBACK } from "./oauth/policy/redirect.js";
+import { CHATGPT_CALLBACK, CLAUDE_CALLBACK, MUSE_CALLBACKS } from "./oauth/policy/redirect.js";
 import type { ClientStore } from "./oauth/types.js";
 
-export type ClientName = "claude" | "gemini" | "codex";
+export type ClientName = "claude" | "gemini" | "codex" | "muse";
 
 export type ClientProfile = {
   /** Exact-match callbacks this client redirects to. */
@@ -43,6 +43,12 @@ export const CLIENT_PROFILES: Record<ClientName, ClientProfile> = {
   /** OpenAI Codex / ChatGPT connectors — OAuth 2.1 per the MCP auth spec. */
   codex: {
     redirectUris: [CHATGPT_CALLBACK],
+    tokenEndpointAuthMethods: [TOKEN_ENDPOINT_AUTH_METHODS.none],
+    preRegistered: false,
+  },
+  /** Meta Muse custom connectors — dynamic registration, public client + PKCE. */
+  muse: {
+    redirectUris: [...MUSE_CALLBACKS],
     tokenEndpointAuthMethods: [TOKEN_ENDPOINT_AUTH_METHODS.none],
     preRegistered: false,
   },

@@ -15,7 +15,12 @@ import { AccessDeniedError } from "../errors.js";
 import { firstAuthCodeError } from "../policy/authcode.js";
 import { readBodyOrError, readOAuthBody } from "../policy/reqbody.js";
 import { canonicalResource, firstResourceError } from "../policy/resource.js";
-import { firstScopeError, formatScope, requestedScopes } from "../policy/scope.js";
+import {
+  firstScopeError,
+  formatScope,
+  requestedScopes,
+  withoutOfflineAccess,
+} from "../policy/scope.js";
 import type { ResolvedOAuthRouterOptions } from "../types.js";
 
 type GrantInput = {
@@ -57,7 +62,8 @@ const refreshScope = (
   options: ResolvedOAuthRouterOptions,
 ): ReducedScope => {
   if (body.scope === undefined || body.scope === "") return { scope: undefined };
-  const requested = requestedScopes(body.scope, []);
+  const advertised = advertisedScopes(options);
+  const requested = withoutOfflineAccess(requestedScopes(body.scope, []), advertised);
   // `scope=" "` parses to nothing: an omitted scope keeps the original grant,
   // so a whitespace-only one must not reach the port as `""` for it to guess.
   if (requested.length === 0) {
@@ -69,7 +75,7 @@ const refreshScope = (
       ),
     };
   }
-  const scopeError = firstScopeError(requested, advertisedScopes(options));
+  const scopeError = firstScopeError(requested, advertised);
   return scopeError ? { error: scopeError } : { scope: formatScope(requested) };
 };
 
